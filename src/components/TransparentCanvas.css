@@ -1,0 +1,4 @@
+.transparent-canvas {
+  min-height: 100dvh;
+  background-color: transparent;
+}
