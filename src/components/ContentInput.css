@@ -1,0 +1,29 @@
+.content-input {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  right: 16px;
+  width: min(220px, calc(100% - 32px));
+  margin: 0;
+}
+
+.content-input input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #ffffff40;
+  border-radius: 6px;
+  background: #181818e6;
+  color: #fff;
+  font: 14px/1.4 Arial, sans-serif;
+}
+
+.content-input input::placeholder {
+  color: #b7b7b7;
+}
+
+.content-input input:focus-visible {
+  outline: 2px solid #ff6a3d;
+  outline-offset: 2px;
+}

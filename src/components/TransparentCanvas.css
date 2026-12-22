@@ -1,4 +1,6 @@
 .transparent-canvas {
+  position: relative;
   min-height: 100dvh;
+  overflow: hidden;
   background-color: transparent;
 }
