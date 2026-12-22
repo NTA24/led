@@ -6,7 +6,7 @@ export default function ContentInput({ onSubmit }) {
 
   function handleSubmit(event) {
     event.preventDefault();
-    onSubmit(content.trim());
+    onSubmit(content);
   }
 
   return (
