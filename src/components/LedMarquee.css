@@ -1,5 +1,6 @@
 .led-marquee {
   position: absolute;
+  z-index: 1;
   top: 50%;
   left: 0;
   width: 100%;
@@ -17,12 +18,24 @@
   line-height: 1.2;
   letter-spacing: 0.06em;
   white-space: pre;
-  background-image: radial-gradient(circle, #ffae78 0%, #ff4b26 47%, transparent 54%);
+  background-image: radial-gradient(circle, #fff7d1 0%, #ffbd42 36%, #ff6230 48%, transparent 54%);
   background-size: 0.065em 0.065em;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 3px #ff3c2299);
-  animation: led-scroll var(--scroll-duration, 12s) linear infinite;
+  filter: drop-shadow(0 0 3px #ff9d24aa) drop-shadow(0 0 10px #ff643380);
+  animation:
+    led-scroll var(--scroll-duration, 12s) linear infinite,
+    led-shimmer 2.8s ease-in-out infinite;
+}
+
+@keyframes led-shimmer {
+  0%, 100% {
+    filter: drop-shadow(0 0 3px #ff9d24aa) drop-shadow(0 0 10px #ff643380);
+  }
+
+  50% {
+    filter: drop-shadow(0 0 5px #ffe69bbb) drop-shadow(0 0 18px #ff9a35bb);
+  }
 }
 
 @keyframes led-scroll {

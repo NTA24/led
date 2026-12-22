@@ -29,7 +29,15 @@ function createOverlay() {
     }
   });
 
-  window.loadFile(fileURLToPath(new URL('../dist/index.html', import.meta.url)));
+  const webUrl = process.env.LED_WEB_URL;
+  const loading = webUrl
+    ? window.loadURL(webUrl)
+    : window.loadFile(fileURLToPath(new URL('../dist/index.html', import.meta.url)));
+
+  loading.catch((error) => {
+    console.error('Could not load the LED page:', error);
+    app.exit(1);
+  });
 }
 
 app.whenReady().then(createOverlay);

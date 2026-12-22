@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "desktop": "npm run build && node desktop/launch.js"
+    "desktop": "npm run build && node desktop/launch.js",
+    "desktop:remote": "node desktop/launch.js"
   },
   "dependencies": {
     "react": "^19.3.1",
