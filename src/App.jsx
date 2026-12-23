@@ -1,4 +1,4 @@
-import { useReducer } from 'react';
+import { Fragment, useReducer } from 'react';
 import CelebrationEffects from './components/CelebrationEffects.jsx';
 import LedMarquee from './components/LedMarquee.jsx';
 import TransparentCanvas from './components/TransparentCanvas.jsx';
@@ -15,9 +15,13 @@ export default function App() {
 
   return (
     <TransparentCanvas active={trigger > 0}>
-      <CelebrationEffects />
-      <ViettelLogo />
-      {trigger > 0 && <LedMarquee key={trigger} text="Chào mừng thủ trưởng" />}
+      {trigger > 0 && (
+        <Fragment key={trigger}>
+          <CelebrationEffects />
+          <ViettelLogo />
+          <LedMarquee text="Chào mừng thủ trưởng" />
+        </Fragment>
+      )}
     </TransparentCanvas>
   );
 }
