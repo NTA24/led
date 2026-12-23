@@ -5,30 +5,39 @@ import { createSsoSession } from './sso.js';
 // One authenticated camera subscription per server, shared by all open displays.
 export function createLedStream(env) {
   const session = env.LED_SSO_USERNAME && env.LED_SSO_PASSWORD && createSsoSession(env);
+  const config = cameraConfig(env);
+  const channel = `camera:building-${config.buildingId}`;
   const displays = new Set();
   let stop;
-  let ready = false;
+  let state = 'connecting';
 
   function broadcast(message) {
     for (const display of displays) display.write(`data: ${message}\n\n`);
   }
 
+  function statusFrame() {
+    return `event: subscription\ndata: ${JSON.stringify({ state, channel })}\n\ndata: ${state}\n\n`;
+  }
+
+  function updateState(nextState) {
+    if (state === nextState) return;
+    state = nextState;
+    for (const display of displays) display.write(statusFrame());
+  }
+
   function connect() {
-    const config = cameraConfig(env);
     const getToken = async (force) => {
       const token = await session.getAccessToken(force);
       config.tenantId ||= session.getTenantId();
       return token;
     };
-    stop = subscribeToCamera(config, getToken, () => broadcast('trigger'), {
-      onReady() {
-        ready = true;
-        broadcast('ready');
-      },
-      onDenied() {
-        ready = false;
-        broadcast('denied');
-      },
+    stop = subscribeToCamera(config, getToken, () => {
+      console.info('[Centrifugo] LED trigger:', channel);
+      broadcast('trigger');
+    }, {
+      onReady: () => updateState('ready'),
+      onConnecting: () => updateState('connecting'),
+      onDenied: () => updateState('denied'),
     });
   }
 
@@ -41,7 +50,7 @@ export function createLedStream(env) {
     });
     if (!session) return response.end('data: manual\n\n');
 
-    response.write(ready ? 'data: ready\n\n' : ': connecting\n\n');
+    response.write(statusFrame());
     displays.add(response);
     const heartbeat = setInterval(() => response.write(': keepalive\n\n'), 15000);
     response.once('close', () => {
@@ -50,7 +59,7 @@ export function createLedStream(env) {
       if (!displays.size) {
         stop?.();
         stop = undefined;
-        ready = false;
+        state = 'connecting';
       }
     });
     if (!stop) connect();

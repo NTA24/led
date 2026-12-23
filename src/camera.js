@@ -51,7 +51,7 @@ async function requestSubscriptionToken(config, channel, getAccessToken, signal,
   return token.trim();
 }
 
-export function subscribeToCamera(config, getAccessToken, onTrigger, { onReady, onDenied } = {}) {
+export function subscribeToCamera(config, getAccessToken, onTrigger, { onReady, onConnecting, onDenied } = {}) {
   const channel = `camera:building-${config.buildingId}`;
   let disposed = false;
   let connectedBefore = false;
@@ -77,7 +77,11 @@ export function subscribeToCamera(config, getAccessToken, onTrigger, { onReady, 
       }
     });
     subscription.on('error', () => console.error('Lỗi đăng ký kênh camera.'));
-    subscription.on('subscribed', () => onReady?.());
+    subscription.on('subscribing', () => onConnecting?.());
+    subscription.on('subscribed', () => {
+      console.info('[Centrifugo] Subscribed:', channel);
+      onReady?.();
+    });
     subscription.on('unsubscribed', () => {
       console.error('Đã ngừng nhận sự kiện camera.');
       onDenied?.();
@@ -90,7 +94,10 @@ export function subscribeToCamera(config, getAccessToken, onTrigger, { onReady, 
     };
     subscription.subscribe();
   });
-  client.on('connecting', () => clearSubscription?.());
+  client.on('connecting', () => {
+    clearSubscription?.();
+    onConnecting?.();
+  });
   client.on('error', () => console.error('Lỗi kết nối Centrifugo.'));
   client.on('disconnected', () => {
     clearSubscription?.();
