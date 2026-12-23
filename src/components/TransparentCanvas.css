@@ -4,3 +4,7 @@
   overflow: hidden;
   background-color: transparent;
 }
+
+.transparent-canvas.is-active {
+  background-color: #008000;
+}

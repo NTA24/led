@@ -1,7 +1,8 @@
 import { app, BrowserWindow, screen } from 'electron';
-import { fileURLToPath } from 'node:url';
+import { startLocalLed } from './local-led.js';
 
-function createOverlay() {
+async function createOverlay() {
+  const webUrl = process.env.LED_WEB_URL;
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const window = new BrowserWindow({
     ...display.bounds,
@@ -20,8 +21,6 @@ function createOverlay() {
     },
   });
 
-  window.once('ready-to-show', () => window.show());
-
   window.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key === 'Escape') {
       event.preventDefault();
@@ -29,16 +28,16 @@ function createOverlay() {
     }
   });
 
-  const webUrl = process.env.LED_WEB_URL;
-  const loading = webUrl
-    ? window.loadURL(webUrl)
-    : window.loadFile(fileURLToPath(new URL('../dist/index.html', import.meta.url)));
-
-  loading.catch((error) => {
-    console.error('Could not load the LED page:', error);
-    app.exit(1);
-  });
+  if (webUrl) {
+    window.once('ready-to-show', () => window.show());
+    await window.loadURL(webUrl);
+  } else {
+    await startLocalLed(window);
+  }
 }
 
-app.whenReady().then(createOverlay);
+app.whenReady().then(createOverlay).catch((error) => {
+  console.error('Could not load the LED page:', error.message);
+  app.exit(1);
+});
 app.on('window-all-closed', () => app.quit());

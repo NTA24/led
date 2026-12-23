@@ -6,14 +6,19 @@
   "main": "desktop/main.js",
   "scripts": {
     "dev": "vite",
+    "test": "node --test",
     "build": "vite build",
     "preview": "vite preview",
     "desktop": "npm run build && node desktop/launch.js",
     "desktop:remote": "node desktop/launch.js"
   },
   "dependencies": {
+    "@fontsource/noto-sans": "^5.3.1",
+    "centrifuge": "^5.7.4",
+    "keycloak-js": "^26.2.5",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "sirv": "^3.0.2"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.3.1",

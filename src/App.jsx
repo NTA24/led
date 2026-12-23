@@ -1,24 +1,23 @@
-import { useCallback, useState } from 'react';
+import { useReducer } from 'react';
 import CelebrationEffects from './components/CelebrationEffects.jsx';
 import LedMarquee from './components/LedMarquee.jsx';
 import TransparentCanvas from './components/TransparentCanvas.jsx';
 import ViettelLogo from './components/ViettelLogo.jsx';
-import useLedWebSocket from './hooks/useLedWebSocket.js';
+import useCameraCentrifugo from './hooks/useCameraCentrifugo.js';
 
 export default function App() {
-  const [message, setMessage] = useState({ text: 'Chào mừng thủ trưởng', id: 0 });
+  const [trigger, showWelcome] = useReducer((count) => count + 1, 0);
+  const error = useCameraCentrifugo(showWelcome);
 
-  const showMessage = useCallback((text) => {
-    setMessage((previous) => ({ text: text.trim(), id: previous.id + 1 }));
-  }, []);
-
-  useLedWebSocket(import.meta.env.VITE_WS_URL, showMessage);
+  if (error) {
+    return <p role="alert">{error} <a href={location.pathname}>Thử lại</a></p>;
+  }
 
   return (
-    <TransparentCanvas>
+    <TransparentCanvas active={trigger > 0}>
       <CelebrationEffects />
       <ViettelLogo />
-      {message.text && <LedMarquee key={message.id} text={message.text} />}
+      {trigger > 0 && <LedMarquee key={trigger} text="Chào mừng thủ trưởng" />}
     </TransparentCanvas>
   );
 }
