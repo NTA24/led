@@ -9,6 +9,10 @@ function serveLed(server) {
 
 export default defineConfig({
   base: './',
+  build: {
+    target: 'chrome83',
+    cssTarget: 'chrome83',
+  },
   plugins: [
     react(),
     { name: 'led', configureServer: serveLed, configurePreviewServer: serveLed },

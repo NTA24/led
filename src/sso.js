@@ -1,5 +1,14 @@
+import 'core-js/modules/es.promise.with-resolvers.js';
+import 'core-js/modules/es.string.replace-all.js';
+import 'core-js/modules/web.url-search-params.size.js';
 import Keycloak from 'keycloak-js';
+import { v4 as uuidv4 } from 'uuid';
 import { ssoConfig, tenantFromClaims } from './config.js';
+
+// Keycloak and the subscription API both require randomUUID, added in Chrome 92.
+if (window.isSecureContext && !crypto.randomUUID) {
+  crypto.randomUUID = () => uuidv4({ random: crypto.getRandomValues(new Uint8Array(16)) });
+}
 
 const sso = new Keycloak(ssoConfig(import.meta.env));
 
