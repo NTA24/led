@@ -10,6 +10,28 @@ const display = {
   display_message: 'Xin chào',
   display_seconds: 30,
 };
+const cameraEvent = {
+  type: 'camera_ai_event.v1',
+  event_type: 'video.led.triggered',
+  event_id: 'publication-1',
+  camera_event_id: display.event_id,
+  message: 'CAM-01 - Sanh Giang Vo: Xin chào',
+  display_message: 'Xin chào',
+  display_seconds: 30,
+};
+
+test('camera triggers forward only the timed display fields and use camera_event_id', () => {
+  assert.deepEqual(getLedCommand(cameraEvent, scope), display);
+  assert.deepEqual(getLedCommand(JSON.stringify(cameraEvent), scope), display);
+  for (const field of ['type', 'event_type', 'building_id', 'project_id', 'tenant_id']) {
+    assert.equal(getLedCommand({ ...cameraEvent, [field]: 'other' }, scope), null);
+  }
+  for (const field of ['camera_event_id', 'display_message', 'display_seconds']) {
+    const incomplete = { ...cameraEvent };
+    delete incomplete[field];
+    assert.equal(getLedCommand(incomplete, scope), null);
+  }
+});
 
 test('identifies led_display.v1 by type, filters scope and forwards only display fields', () => {
   const event = {
@@ -44,6 +66,24 @@ function screen(t) {
   const receiver = createLedReceiver(command => commands.push(command));
   return { ...receiver, commands, tick: ms => t.mock.timers.tick(ms) };
 }
+
+test('camera retries never restart the timer and distinct camera events can reuse event_id', t => {
+  const { receive, commands, tick } = screen(t);
+  receive(JSON.stringify(getLedCommand(cameraEvent, scope)));
+  tick(29999);
+  const retry = getLedCommand({ ...cameraEvent, event_id: 'publication-2', display_seconds: 60 }, scope);
+  receive(retry);
+  assert.deepEqual(commands, [display]);
+  tick(1);
+  receive(retry);
+  assert.deepEqual(commands, [display, { type: 'stop' }]);
+  receive(getLedCommand({ ...cameraEvent, camera_event_id: 'next', display_seconds: 2 }, scope));
+  tick(2000);
+  assert.deepEqual(commands, [
+    display, { type: 'stop' },
+    { ...display, event_id: 'next', display_seconds: 2 }, { type: 'stop' },
+  ]);
+});
 
 test('times from receipt and ignores duplicates during and after display', t => {
   const { receive, commands, tick } = screen(t);

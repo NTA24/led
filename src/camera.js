@@ -19,9 +19,19 @@ export function getLedCommand(data, { buildingId, projectId, tenantId }) {
 
   if (data.type === 'led_display.v1') return getLedDisplay(data);
   if (data.type !== 'camera_ai_event.v1') return null;
-  if (data.event_type === 'video.led.triggered') return 'trigger';
   if (data.event_type === 'video.led.stopped') return 'stop';
-  return null;
+  if (data.event_type !== 'video.led.triggered') return null;
+
+  // Only legacy triggers without any display fields use the fixed welcome.
+  if (!('camera_event_id' in data || 'display_message' in data || 'display_seconds' in data)) {
+    return 'trigger';
+  }
+  return getLedDisplay({
+    type: 'led_display.v1',
+    event_id: data.camera_event_id,
+    display_message: data.display_message,
+    display_seconds: data.display_seconds,
+  });
 }
 
 async function requestSubscriptionToken(config, channel, getAccessToken, signal, retry = false) {
