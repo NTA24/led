@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { cameraConfig } from '../config.js';
+import { createLedReceiver } from '../ledDisplay.js';
 
-export default function useCameraCentrifugo(onTrigger) {
+export default function useCameraCentrifugo(dispatch) {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    const receiver = createLedReceiver(dispatch);
     let stream;
     let retryTimer;
     let disposed = false;
@@ -25,7 +27,7 @@ export default function useCameraCentrifugo(onTrigger) {
         const { subscribeToCamera } = await import('../camera.js');
         if (disposed) return;
         const config = { ...cameraConfig(import.meta.env), tenantId: getTenantId() };
-        unsubscribe = subscribeToCamera(config, getAccessToken, onTrigger, { onDenied: denied });
+        unsubscribe = subscribeToCamera(config, getAccessToken, receiver.receive, { onDenied: denied });
       } catch {
         if (!disposed) setError('Không thể đăng nhập SSO.');
       }
@@ -43,9 +45,9 @@ export default function useCameraCentrifugo(onTrigger) {
         }
       });
       stream.onmessage = ({ data }) => {
-        if (data === 'trigger') onTrigger();
-        if (data === 'denied') denied();
-        if (data === 'manual') void manualLogin();
+        if (data === 'denied') return denied();
+        if (data === 'manual') return void manualLogin();
+        if (data === 'trigger' || data === 'stop' || data.startsWith('{')) receiver.receive(data);
       };
       stream.onerror = () => {
         if (disposed) return;
@@ -62,11 +64,12 @@ export default function useCameraCentrifugo(onTrigger) {
 
     return () => {
       disposed = true;
+      receiver.dispose();
       clearTimeout(retryTimer);
       stream?.close();
       unsubscribe?.();
     };
-  }, [onTrigger]);
+  }, [dispatch]);
 
   return error;
 }

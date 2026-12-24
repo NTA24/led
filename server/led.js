@@ -31,9 +31,9 @@ export function createLedStream(env) {
       config.tenantId ||= session.getTenantId();
       return token;
     };
-    stop = subscribeToCamera(config, getToken, () => {
-      console.info('[Centrifugo] LED trigger:', channel);
-      broadcast('trigger');
+    stop = subscribeToCamera(config, getToken, (command) => {
+      console.info('[Centrifugo] LED', command.type ?? command, channel);
+      broadcast(typeof command === 'string' ? command : JSON.stringify(command));
     }, {
       onReady: () => updateState('ready'),
       onConnecting: () => updateState('connecting'),

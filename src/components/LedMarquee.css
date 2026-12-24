@@ -16,7 +16,6 @@
   padding: 0.12em 0;
   font-family: 'Noto Sans', Arial, sans-serif;
   font-size: clamp(36px, min(7.4vw, 20vh), 144px);
-  font-size: clamp(36px, min(7.4vw, 20dvh), 144px);
   font-weight: 900;
   line-height: 1.4;
   letter-spacing: 0.02em;
@@ -25,7 +24,25 @@
   -webkit-text-stroke: 0.035em white;
   paint-order: stroke fill;
   text-shadow: 0 0.035em 0.05em #0006;
-  animation: led-scroll var(--scroll-duration, 12s) linear infinite;
+  animation: led-scroll var(--scroll-duration, 12s) linear forwards;
+}
+
+.led-marquee--timed .led-marquee__text {
+  min-width: 100%;
+  text-align: center;
+  white-space: pre-wrap;
+  animation: led-pan linear infinite alternate;
+}
+
+/* Fitting messages stay centered. Longer lines start at their first word. */
+@keyframes led-pan {
+  0%, 8% {
+    transform: translateX(0);
+  }
+
+  92%, 100% {
+    transform: translateX(calc(100vw - 100%));
+  }
 }
 
 @keyframes led-scroll {

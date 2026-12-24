@@ -4,6 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>LED</title>
+    <script>
+      // Retry if connectivity drops after navigation but before the app loads.
+      window.addEventListener('error', function (event) {
+        const asset = event.target;
+        if (asset.matches && asset.matches('head script[type="module"], head link[rel="stylesheet"]')) {
+          setTimeout(() => location.reload(), 5000);
+        }
+      }, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>

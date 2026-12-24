@@ -2,7 +2,6 @@
   position: absolute;
   z-index: 1;
   top: clamp(24px, 9vh, 100px);
-  top: clamp(24px, 9dvh, 100px);
   left: 50%;
   width: clamp(180px, 28vw, 480px);
   max-width: calc(100% - 48px);

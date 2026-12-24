@@ -1,21 +1,27 @@
 import { Centrifuge, SubscriptionState, UnauthorizedError } from 'centrifuge';
+import { getLedDisplay } from './ledDisplay.js';
 
-export function isLedTrigger(data, { buildingId, projectId, tenantId }) {
+export function getLedCommand(data, { buildingId, projectId, tenantId }) {
   if (typeof data === 'string') {
     try {
       data = JSON.parse(data);
     } catch {
-      return false;
+      return null;
     }
   }
 
-  return (
-    data?.type === 'camera_ai_event.v1' &&
-    data.event_type === 'video.led.triggered' &&
-    (data.building_id == null || data.building_id === buildingId) &&
-    (data.project_id == null || data.project_id === projectId) &&
-    (!tenantId || data.tenant_id == null || data.tenant_id === tenantId)
-  );
+  if (
+    !data ||
+    (data.building_id != null && data.building_id !== buildingId) ||
+    (data.project_id != null && data.project_id !== projectId) ||
+    (tenantId && data.tenant_id != null && data.tenant_id !== tenantId)
+  ) return null;
+
+  if (data.type === 'led_display.v1') return getLedDisplay(data);
+  if (data.type !== 'camera_ai_event.v1') return null;
+  if (data.event_type === 'video.led.triggered') return 'trigger';
+  if (data.event_type === 'video.led.stopped') return 'stop';
+  return null;
 }
 
 async function requestSubscriptionToken(config, channel, getAccessToken, signal, retry = false) {
@@ -51,7 +57,7 @@ async function requestSubscriptionToken(config, channel, getAccessToken, signal,
   return token.trim();
 }
 
-export function subscribeToCamera(config, getAccessToken, onTrigger, { onReady, onConnecting, onDenied } = {}) {
+export function subscribeToCamera(config, getAccessToken, onCommand, { onReady, onConnecting, onDenied } = {}) {
   const channel = `camera:building-${config.buildingId}`;
   let disposed = false;
   let connectedBefore = false;
@@ -72,9 +78,9 @@ export function subscribeToCamera(config, getAccessToken, onTrigger, { onReady, 
       getToken: () => requestSubscriptionToken(config, channel, getAccessToken, controller.signal),
     });
     subscription.on('publication', ({ data }) => {
-      if (subscription.state === SubscriptionState.Subscribed && isLedTrigger(data, config)) {
-        onTrigger();
-      }
+      if (subscription.state !== SubscriptionState.Subscribed) return;
+      const command = getLedCommand(data, config);
+      if (command) onCommand(command);
     });
     subscription.on('error', () => console.error('Lỗi đăng ký kênh camera.'));
     subscription.on('subscribing', () => onConnecting?.());
