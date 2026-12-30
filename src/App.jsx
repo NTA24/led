@@ -3,35 +3,41 @@ import CelebrationEffects from './components/CelebrationEffects.jsx';
 import LedMarquee from './components/LedMarquee.jsx';
 import TransparentCanvas from './components/TransparentCanvas.jsx';
 import ViettelLogo from './components/ViettelLogo.jsx';
-import useCameraCentrifugo from './hooks/useCameraCentrifugo.js';
+import useLedCentrifugo from './hooks/useLedCentrifugo.js';
 
-function displayReducer(state, { type, run, display_message, display_seconds }) {
+function displayReducer(state, action) {
+  const { type } = action;
   if (type === 'led_display.v1') {
-    return { run: state.run + 1, text: display_message, seconds: display_seconds };
+    return {
+      run: state.run + 1,
+      text: action.display_message,
+      seconds: action.display_seconds,
+      backgroundColor: action.display_background_color,
+      textColor: action.display_text_color,
+    };
   }
-  if (type === 'trigger') return { run: state.run + 1, text: 'Chào mừng thủ trưởng' };
-  // A late animationend from a previous run must not stop a new welcome.
-  if (type === 'stop' || (type === 'complete' && run === state.run)) {
+  if (type === 'stop') {
     return { run: state.run };
   }
   return state;
 }
 
 export default function App() {
-  const [{ run, text, seconds }, dispatch] = useReducer(displayReducer, { run: 0 });
-  const error = useCameraCentrifugo(dispatch);
+  const [display, dispatch] = useReducer(displayReducer, { run: 0 });
+  const { run, text, seconds, backgroundColor, textColor } = display;
+  const error = useLedCentrifugo(dispatch);
 
   if (error) {
     return <p role="alert">{error} <a href={location.pathname}>Thử lại</a></p>;
   }
 
   return (
-    <TransparentCanvas active={Boolean(text)}>
+    <TransparentCanvas active={Boolean(text)} backgroundColor={backgroundColor}>
       {text && (
         <Fragment key={run}>
           <CelebrationEffects />
           <ViettelLogo />
-          <LedMarquee text={text} seconds={seconds} onComplete={() => dispatch({ type: 'complete', run })} />
+          <LedMarquee text={text} color={textColor} seconds={seconds} />
         </Fragment>
       )}
     </TransparentCanvas>

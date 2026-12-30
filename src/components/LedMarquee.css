@@ -19,15 +19,10 @@
   font-weight: 900;
   line-height: 1.4;
   letter-spacing: 0.02em;
-  white-space: pre;
   color: #ff0000;
   -webkit-text-stroke: 0.035em white;
   paint-order: stroke fill;
   text-shadow: 0 0.035em 0.05em #0006;
-  animation: led-scroll var(--scroll-duration, 12s) linear forwards;
-}
-
-.led-marquee--timed .led-marquee__text {
   min-width: 100%;
   text-align: center;
   white-space: pre-wrap;
@@ -42,15 +37,5 @@
 
   92%, 100% {
     transform: translateX(calc(100vw - 100%));
-  }
-}
-
-@keyframes led-scroll {
-  from {
-    transform: translateX(100vw);
-  }
-
-  to {
-    transform: translateX(-100%);
   }
 }

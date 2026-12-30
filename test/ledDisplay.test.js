@@ -1,51 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getLedCommand } from '../src/camera.js';
+import { getLedCommand } from '../src/ledSubscription.js';
 import { createLedReceiver } from '../src/ledDisplay.js';
 
 const scope = { buildingId: 'a', projectId: 'b', tenantId: 'c' };
 const display = {
   type: 'led_display.v1',
-  event_id: 'd08ad7c2-f6b5-43b4-839f-99f517e26610',
-  display_message: 'Xin chào',
-  display_seconds: 30,
-};
-const cameraEvent = {
-  type: 'camera_ai_event.v1',
-  event_type: 'video.led.triggered',
-  event_id: 'publication-1',
-  camera_event_id: display.event_id,
-  message: 'CAM-01 - Sanh Giang Vo: Xin chào',
+  event_id: 'event-a',
+  camera_event_id: 'camera-event-a',
+  source_event_id: 'source-event-a',
   display_message: 'Xin chào',
   display_seconds: 30,
 };
 
-test('camera triggers forward only the timed display fields and use camera_event_id', () => {
-  assert.deepEqual(getLedCommand(cameraEvent, scope), display);
-  assert.deepEqual(getLedCommand(JSON.stringify(cameraEvent), scope), display);
-  for (const field of ['type', 'event_type', 'building_id', 'project_id', 'tenant_id']) {
-    assert.equal(getLedCommand({ ...cameraEvent, [field]: 'other' }, scope), null);
-  }
-  for (const field of ['camera_event_id', 'display_message', 'display_seconds']) {
-    const incomplete = { ...cameraEvent };
-    delete incomplete[field];
-    assert.equal(getLedCommand(incomplete, scope), null);
-  }
-});
-
-test('identifies led_display.v1 by type, filters scope and forwards only display fields', () => {
+test('identifies led_display.v1 by type and forwards only display fields and event IDs', () => {
   const event = {
-    ...display, message_type: 'LED_DISPLAY', building_id: 'a', project_id: 'b',
+    ...display, event_id: 'another-id', message_type: 'LED_DISPLAY', building_id: 'a', project_id: 'b',
     occurred_at: '2026-12-24T03:08:45Z',
   };
   assert.deepEqual(getLedCommand(display, scope), display);
-  assert.deepEqual(getLedCommand(JSON.stringify(event), scope), display);
+  assert.deepEqual(getLedCommand(JSON.stringify(event), scope), { ...display, event_id: event.event_id });
   for (const field of ['project_id', 'building_id', 'tenant_id', 'type']) {
     assert.equal(getLedCommand({ ...event, [field]: 'other' }, scope), null);
   }
 });
 
-test('requires a usable ID, message and integer duration of 1–3600 seconds', () => {
+test('requires a usable message and integer duration of 1–3600 seconds', () => {
   for (const seconds of [1, 3600]) {
     const event = { ...display, display_seconds: seconds };
     assert.deepEqual(getLedCommand(event, scope), event);
@@ -53,10 +33,18 @@ test('requires a usable ID, message and integer duration of 1–3600 seconds', (
   for (const seconds of [0, -1, 3601, 1.5, '30', null, undefined]) {
     assert.equal(getLedCommand({ ...display, display_seconds: seconds }, scope), null);
   }
-  for (const field of ['event_id', 'display_message']) {
-    for (const value of ['', '  ', undefined, 42]) {
-      assert.equal(getLedCommand({ ...display, [field]: value }, scope), null);
-    }
+  for (const value of ['', '  ', undefined, 42]) {
+    assert.equal(getLedCommand({ ...display, display_message: value }, scope), null);
+  }
+});
+
+test('missing and null IDs are never replaced with another ID', () => {
+  for (const field of ['event_id', 'camera_event_id', 'source_event_id']) {
+    const event = { ...display };
+    delete event[field];
+    const result = getLedCommand(event, scope);
+    assert.equal(Object.hasOwn(result, field), false);
+    assert.deepEqual(getLedCommand({ ...event, [field]: null }, scope), { ...display, [field]: null });
   }
 });
 
@@ -67,60 +55,75 @@ function screen(t) {
   return { ...receiver, commands, tick: ms => t.mock.timers.tick(ms) };
 }
 
-test('camera retries never restart the timer and distinct camera events can reuse event_id', t => {
+test('display colors survive the SSE round trip without changing timing', t => {
   const { receive, commands, tick } = screen(t);
-  receive(JSON.stringify(getLedCommand(cameraEvent, scope)));
-  tick(29999);
-  const retry = getLedCommand({ ...cameraEvent, event_id: 'publication-2', display_seconds: 60 }, scope);
-  receive(retry);
-  assert.deepEqual(commands, [display]);
-  tick(1);
-  receive(retry);
-  assert.deepEqual(commands, [display, { type: 'stop' }]);
-  receive(getLedCommand({ ...cameraEvent, camera_event_id: 'next', display_seconds: 2 }, scope));
-  tick(2000);
-  assert.deepEqual(commands, [
-    display, { type: 'stop' },
-    { ...display, event_id: 'next', display_seconds: 2 }, { type: 'stop' },
-  ]);
+  const colors = { display_background_color: '#000000', display_text_color: '#FFD700' };
+  const expected = { ...display, ...colors };
+  receive(JSON.stringify(getLedCommand(expected, scope)));
+  tick(30000);
+  assert.deepEqual(commands, [expected, { type: 'stop' }]);
 });
 
-test('times from receipt and ignores duplicates during and after display', t => {
+test('each invalid or missing color falls back independently', () => {
+  for (const invalid of [undefined, null, 123456, '', '#zzzzzz', 'red', 'url(test)', '#000000;']) {
+    const event = { ...display, display_background_color: invalid, display_text_color: '#faBc12' };
+    assert.deepEqual(getLedCommand(event, scope), { ...display, display_text_color: '#faBc12' });
+    const direct = { ...display, display_background_color: '#334455', display_text_color: invalid };
+    assert.deepEqual(getLedCommand(direct, scope), { ...display, display_background_color: '#334455' });
+  }
+});
+
+test('identical LED messages restart the timer and play again after expiry', t => {
+  const { receive, commands, tick } = screen(t);
+  const message = JSON.stringify(getLedCommand(display, scope));
+  receive(message);
+  tick(29999);
+  receive(message);
+  tick(29999);
+  assert.deepEqual(commands, [display, display]);
+  tick(1);
+  receive(message);
+  assert.deepEqual(commands, [display, display, { type: 'stop' }, display]);
+});
+
+test('times from receipt and replaces content and colors even with identical IDs', t => {
   const { receive, commands, tick } = screen(t);
   receive(JSON.stringify({ ...display, occurred_at: '2000-01-01T00:00:00Z' }));
   tick(29999);
-  receive({ ...display, display_message: 'duplicate', display_seconds: 3600 });
-  assert.deepEqual(commands, [display]);
-  tick(1);
-  receive(display);
-  assert.deepEqual(commands, [display, { type: 'stop' }]);
-});
-
-test('a newer message replaces the previous timer and earlier IDs stay suppressed', t => {
-  const { receive, commands, tick } = screen(t);
-  const next = { ...display, event_id: 'next', display_seconds: 3600 };
-  receive(display);
-  tick(500);
+  const next = { ...display, display_message: 'New message', display_text_color: '#FFD700', display_seconds: 1 };
   receive(next);
-  tick(3599999);
-  receive(display);
+  tick(999);
   assert.deepEqual(commands, [display, next]);
   tick(1);
   assert.deepEqual(commands, [display, next, { type: 'stop' }]);
 });
 
-test('invalid messages do not consume IDs, stop and cleanup cancel timers', t => {
+test('a new message keeps its own IDs and starts a fresh timer', t => {
+  const { receive, commands, tick } = screen(t);
+  const next = { ...display, event_id: 'next', camera_event_id: 'camera-b', source_event_id: 'source-b', display_seconds: 3600 };
+  receive(display);
+  tick(500);
+  receive(next);
+  tick(3599999);
+  assert.deepEqual(commands, [display, next]);
+  tick(1);
+  assert.deepEqual(commands, [display, next, { type: 'stop' }]);
+});
+
+test('invalid messages and legacy triggers cannot interrupt an LED display', t => {
   const { receive, commands, tick, dispose } = screen(t);
+  receive(display);
   receive('{');
   receive({ ...display, display_seconds: 0 });
-  receive(display);
-  receive('stop');
-  receive(display);
   receive('trigger');
-  tick(30000);
-  assert.deepEqual(commands, [display, { type: 'stop' }, { type: 'trigger' }]);
+  receive('stop');
+  receive({ type: 'camera_ai_event.v1', event_type: 'video.led.stopped' });
+  tick(29999);
+  assert.deepEqual(commands, [display]);
+  tick(1);
+  assert.deepEqual(commands, [display, { type: 'stop' }]);
   receive({ ...display, event_id: 'next' });
   dispose();
   tick(30000);
-  assert.equal(commands.length, 4);
+  assert.equal(commands.length, 3);
 });

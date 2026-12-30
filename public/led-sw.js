@@ -1,5 +1,5 @@
 // A100 can recreate its WebView while offline. Leave HDMI visible and retry
-// the live page without caching the application, SSO responses or camera events.
+// the live page without caching the application, SSO responses or LED events.
 function offlinePage() {
   return new Response(
     '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5">' +

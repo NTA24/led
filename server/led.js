@@ -1,39 +1,30 @@
-import { subscribeToCamera } from '../src/camera.js';
-import { cameraConfig } from '../src/config.js';
+import { subscribeToLed } from '../src/ledSubscription.js';
+import { ledConfig } from '../src/config.js';
 import { createSsoSession } from './sso.js';
 
-// One authenticated camera subscription per server, shared by all open displays.
-export function createLedStream(env) {
-  const session = env.LED_SSO_USERNAME && env.LED_SSO_PASSWORD && createSsoSession(env);
-  const config = cameraConfig(env);
-  const channel = `camera:building-${config.buildingId}`;
+// One LED subscription per server, shared by all open displays.
+export function createLedFeed(env) {
+  const session = env.LED_SSO_USERNAME && env.LED_SSO_PASSWORD ? createSsoSession(env) : null;
+  const config = ledConfig(env);
+  const { channel } = config;
   const displays = new Set();
   let stop;
   let state = 'connecting';
 
   function broadcast(message) {
-    for (const display of displays) display.write(`data: ${message}\n\n`);
-  }
-
-  function statusFrame() {
-    return `event: subscription\ndata: ${JSON.stringify({ state, channel })}\n\ndata: ${state}\n\n`;
+    for (const send of displays) send(message);
   }
 
   function updateState(nextState) {
     if (state === nextState) return;
     state = nextState;
-    for (const display of displays) display.write(statusFrame());
+    broadcast({ type: 'subscription', state, channel });
   }
 
   function connect() {
-    const getToken = async (force) => {
-      const token = await session.getAccessToken(force);
-      config.tenantId ||= session.getTenantId();
-      return token;
-    };
-    stop = subscribeToCamera(config, getToken, (command) => {
-      console.info('[Centrifugo] LED', command.type ?? command, channel);
-      broadcast(typeof command === 'string' ? command : JSON.stringify(command));
+    stop = subscribeToLed(config, session?.getAccessToken, (command) => {
+      console.info('[Centrifugo] LED', command.type, channel);
+      broadcast(command);
     }, {
       onReady: () => updateState('ready'),
       onConnecting: () => updateState('connecting'),
@@ -41,6 +32,26 @@ export function createLedStream(env) {
     });
   }
 
+  return function subscribe(send) {
+    if (!session && (env.LED_SSO_USERNAME || env.LED_SSO_PASSWORD)) {
+      send({ type: 'subscription', state: 'denied', channel });
+      return () => {};
+    }
+    displays.add(send);
+    send({ type: 'subscription', state, channel });
+    if (!stop) connect();
+    return () => {
+      displays.delete(send);
+      if (!displays.size) {
+        stop?.();
+        stop = undefined;
+        state = 'connecting';
+      }
+    };
+  };
+}
+
+export function createLedStream(env, subscribe = createLedFeed(env)) {
   return function stream(request, response) {
     if (request.method !== 'GET') return response.writeHead(405).end();
     response.writeHead(200, {
@@ -48,20 +59,18 @@ export function createLedStream(env) {
       'Cache-Control': 'no-store, no-transform',
       'X-Accel-Buffering': 'no',
     });
-    if (!session) return response.end('data: manual\n\n');
-
-    response.write(statusFrame());
-    displays.add(response);
     const heartbeat = setInterval(() => response.write(': keepalive\n\n'), 15000);
+    const unsubscribe = subscribe((message) => {
+      if (message.type === 'subscription') {
+        const { state, channel } = message;
+        return response.write(`event: subscription\ndata: ${JSON.stringify({ state, channel })}\n\n`);
+      }
+      const data = typeof message === 'string' ? message : JSON.stringify(message);
+      response.write(`data: ${data}\n\n`);
+    });
     response.once('close', () => {
       clearInterval(heartbeat);
-      displays.delete(response);
-      if (!displays.size) {
-        stop?.();
-        stop = undefined;
-        state = 'connecting';
-      }
+      unsubscribe();
     });
-    if (!stop) connect();
   };
 }

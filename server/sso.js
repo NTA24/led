@@ -1,5 +1,5 @@
 import { UnauthorizedError } from 'centrifuge';
-import { ssoConfig, tenantFromClaims } from '../src/config.js';
+import { ssoConfig } from '../src/config.js';
 
 export function createSsoSession(env) {
   const { url, realm, clientId } = ssoConfig(env);
@@ -41,10 +41,6 @@ export function createSsoSession(env) {
       if (!force && Date.now() < expiresAt) return Promise.resolve(accessToken);
       pending = requestToken().finally(() => { pending = undefined; });
       return pending;
-    },
-    getTenantId() {
-      const payload = accessToken.split('.')[1];
-      return tenantFromClaims(JSON.parse(Buffer.from(payload, 'base64url').toString()));
     },
   };
 }
