@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getLedCommand } from '../src/ledSubscription.js';
 import { createLedReceiver } from '../src/ledDisplay.js';
+import { getGreetingLines } from '../src/greetings.js';
 
 const scope = { buildingId: 'a', projectId: 'b', tenantId: 'c' };
 const display = {
@@ -54,6 +55,39 @@ function screen(t) {
   const receiver = createLedReceiver(command => commands.push(command));
   return { ...receiver, commands, tick: ms => t.mock.timers.tick(ms) };
 }
+
+test('all four greeting types reach the display and keep the configured timeout', t => {
+  const { receive, commands, tick } = screen(t);
+  const events = ['WELCOME_MORNING', 'WELCOME', 'BIRTHDAY', 'WELCOME_GROUP'].map(greeting_type => ({
+    ...display, greeting_type, display_message: 'Hoàng Trung Thành',
+  }));
+  for (const event of events) receive(JSON.stringify(getLedCommand(event, scope)));
+  tick(29999);
+  assert.deepEqual(commands, events);
+  tick(1);
+  assert.deepEqual(commands.at(-1), { type: 'stop' });
+});
+
+test('unknown greeting types keep the original marquee message', () => {
+  for (const greeting_type of ['OTHER', 'welcome', 'toString', ['WELCOME'], 1, null]) {
+    assert.deepEqual(getLedCommand({ ...display, greeting_type }, scope), display);
+  }
+});
+
+test('greetings style the supplied lines without inserting or replacing any text', () => {
+  const single = ['brand', 'heading', 'name', 'title'];
+  for (const [type, roles] of [
+    ['WELCOME_MORNING', [...single, 'wish']],
+    ['WELCOME', single],
+    ['BIRTHDAY', [...single, 'wish']],
+    ['WELCOME_GROUP', [...single, 'name', 'title', 'name', 'title']],
+  ]) {
+    const lines = roles.map((role, i) => ({ role, text: `Nội dung dòng ${i + 1}` }));
+    const message = lines.map(line => line.text).join('\r\n');
+    assert.deepEqual(getGreetingLines(type, message), lines);
+    assert.deepEqual(getGreetingLines(type, 'Xin chào!'), [{ role: 'name', text: 'Xin chào!' }]);
+  }
+});
 
 test('display colors survive the SSE round trip without changing timing', t => {
   const { receive, commands, tick } = screen(t);

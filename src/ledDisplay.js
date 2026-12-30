@@ -1,3 +1,5 @@
+import { greetingLayouts } from './greetings.js';
+
 // Forward display fields and the original event identifiers over WebSocket and SSE.
 export function getLedDisplay(data) {
   if (data?.type !== 'led_display.v1') return null;
@@ -7,6 +9,7 @@ export function getLedDisplay(data) {
     !Number.isInteger(display_seconds) || display_seconds < 1 || display_seconds > 3600
   ) return null;
   const display = { type, display_message, display_seconds };
+  if (greetingLayouts.has(data.greeting_type)) display.greeting_type = data.greeting_type;
   for (const field of ['event_id', 'camera_event_id', 'source_event_id']) {
     const id = data[field];
     if (typeof id === 'string' || Number.isSafeInteger(id) || id === null) display[field] = id;

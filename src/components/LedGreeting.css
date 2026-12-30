@@ -1,0 +1,47 @@
+.led-greeting {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(var(--scale, 1));
+  width: min(94vw, 163vh);
+  text-align: center;
+  font: bold min(4.5vw, 7.8vh)/1.2 'Times New Roman', serif;
+  color: white;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.led-greeting > :empty {
+  height: 1.2em;
+}
+
+.led-greeting__heading {
+  margin-top: 0.25em;
+  font-size: 1.18em;
+}
+
+.led-greeting__name {
+  font-size: 1.58em;
+}
+
+.led-greeting__title {
+  font-size: 1.18em;
+}
+
+.led-greeting__wish {
+  margin-top: 0.12em;
+  font-size: 0.93em;
+  line-height: 1.3;
+}
+
+.led-greeting[data-type='BIRTHDAY'] .led-greeting__heading {
+  font-size: 0.99em;
+}
+
+.led-greeting[data-type='WELCOME_GROUP'] .led-greeting__name {
+  font-size: 1.37em;
+}
+
+.led-greeting[data-type='WELCOME_GROUP'] .led-greeting__title {
+  font-size: 1em;
+}

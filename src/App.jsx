@@ -1,5 +1,6 @@
 import { Fragment, useReducer } from 'react';
 import CelebrationEffects from './components/CelebrationEffects.jsx';
+import LedGreeting from './components/LedGreeting.jsx';
 import LedMarquee from './components/LedMarquee.jsx';
 import TransparentCanvas from './components/TransparentCanvas.jsx';
 import ViettelLogo from './components/ViettelLogo.jsx';
@@ -10,6 +11,7 @@ function displayReducer(state, action) {
   if (type === 'led_display.v1') {
     return {
       run: state.run + 1,
+      greetingType: action.greeting_type,
       text: action.display_message,
       seconds: action.display_seconds,
       backgroundColor: action.display_background_color,
@@ -24,7 +26,7 @@ function displayReducer(state, action) {
 
 export default function App() {
   const [display, dispatch] = useReducer(displayReducer, { run: 0 });
-  const { run, text, seconds, backgroundColor, textColor } = display;
+  const { run, greetingType, text, seconds, backgroundColor, textColor } = display;
   const error = useLedCentrifugo(dispatch);
 
   if (error) {
@@ -32,8 +34,13 @@ export default function App() {
   }
 
   return (
-    <TransparentCanvas active={Boolean(text)} backgroundColor={backgroundColor}>
-      {text && (
+    <TransparentCanvas
+      active={Boolean(text)}
+      backgroundColor={backgroundColor ?? (greetingType ? '#c31030' : undefined)}
+    >
+      {greetingType ? (
+        <LedGreeting key={run} type={greetingType} text={text} color={textColor} />
+      ) : text && (
         <Fragment key={run}>
           <CelebrationEffects />
           <ViettelLogo />
