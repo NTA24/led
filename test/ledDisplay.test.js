@@ -56,6 +56,47 @@ function screen(t) {
   return { ...receiver, commands, tick: ms => t.mock.timers.tick(ms) };
 }
 
+test('camera VIP greetings use the building channel when scope IDs are absent', t => {
+  const { receive, commands, tick } = screen(t);
+  const birthday = {
+    event_id: 'birthday-a',
+    greeting_type: 'BIRTHDAY',
+    display_message: 'Chúc mừng sinh nhật Nguyễn Văn A',
+    display_seconds: 15,
+    display_background_color: '#0B3D91',
+    display_text_color: '#FFFFFF',
+  };
+  const event = {
+    ...birthday,
+    type: 'camera_vip_greeting.v1',
+    message_type: 'CAMERA_VIP_GREETING',
+    person_id: 'person-a',
+    camera_id: 'camera-a',
+    occurred_at: '2026-12-30T07:30:00Z',
+  };
+  const expected = { ...birthday, type: 'led_display.v1' };
+  assert.deepEqual(getLedCommand(JSON.stringify(event), scope), expected);
+  receive(JSON.stringify(getLedCommand(event, scope)));
+  tick(14999);
+  assert.deepEqual(commands, [expected]);
+  tick(1);
+  assert.deepEqual(commands, [expected, { type: 'stop' }]);
+});
+
+test('camera VIP greetings still validate supplied scope IDs and display fields', () => {
+  const event = {
+    ...display, type: 'camera_vip_greeting.v1', message_type: 'CAMERA_VIP_GREETING',
+    building_id: 'a', project_id: 'b', message: 'Camera: Xin chào',
+  };
+  assert.deepEqual(getLedCommand(event, scope), display);
+  for (const invalid of [
+    { building_id: 'other' }, { project_id: 'other' }, { tenant_id: 'other' },
+    { display_message: '' }, { display_seconds: 0 }, { type: 'camera_ai_event.v1' },
+  ]) {
+    assert.equal(getLedCommand({ ...event, ...invalid }, scope), null);
+  }
+});
+
 test('all four greeting types reach the display and keep the configured timeout', t => {
   const { receive, commands, tick } = screen(t);
   const events = ['WELCOME_MORNING', 'WELCOME', 'BIRTHDAY', 'WELCOME_GROUP'].map(greeting_type => ({

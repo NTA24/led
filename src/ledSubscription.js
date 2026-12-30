@@ -10,7 +10,7 @@ export function getLedCommand(data, { buildingId, projectId, tenantId }) {
     }
   }
 
-  if (data?.type !== 'led_display.v1') return null;
+  if (!data || typeof data !== 'object') return null;
   for (const record of [data, data.data, data.payload]) {
     if (!record || typeof record !== 'object') continue;
     for (const [field, expected] of [
