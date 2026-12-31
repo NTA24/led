@@ -21,8 +21,41 @@ export function getLedDisplay(data) {
   return display;
 }
 
+const normalHoldMs = 400;
+const burstWindowMs = 1000;
+
 export function createLedReceiver(dispatch) {
-  let timer;
+  const pending = [];
+  let activeId;
+  let shownAt = -Infinity;
+  let holdMs = normalHoldMs;
+  let frame;
+  let advanceTimer;
+  let stopTimer;
+
+  function scheduleNext() {
+    if (frame != null) return;
+    clearTimeout(advanceTimer);
+    const remaining = shownAt + holdMs - Date.now();
+    advanceTimer = setTimeout(() => show(pending.shift()), Math.max(0, remaining));
+  }
+
+  function onFrame() {
+    frame = undefined;
+    shownAt = Date.now();
+    if (pending.length) scheduleNext();
+  }
+
+  function show(display) {
+    clearTimeout(stopTimer);
+    activeId = display.event_id;
+    if (!pending.length) holdMs = normalHoldMs;
+    dispatch(display);
+    stopTimer = setTimeout(() => dispatch({ type: 'stop' }), display.display_seconds * 1000);
+    // The first paint can lag behind the DOM update on a cold browser.
+    if (typeof requestAnimationFrame !== 'function') return onFrame();
+    if (frame == null) frame = requestAnimationFrame(onFrame);
+  }
 
   function receive(command) {
     if (typeof command === 'string') {
@@ -35,11 +68,27 @@ export function createLedReceiver(dispatch) {
     const display = getLedDisplay(command);
     if (!display) return;
 
-    // Every receipt restarts the display, even when the payload is identical.
-    clearTimeout(timer);
-    timer = setTimeout(() => dispatch({ type: 'stop' }), display.display_seconds * 1000);
-    dispatch(display);
+    const sameEvent = activeId != null && activeId === display.event_id;
+    const visibleLongEnough = frame == null && Date.now() - shownAt >= normalHoldMs;
+    if (!pending.length && (sameEvent || visibleLongEnough)) {
+      return show(display);
+    }
+
+    // Spread a burst across separate frames. Keep its faster pace until drained.
+    pending.push(display);
+    const interval = Math.max(80, Math.floor(burstWindowMs / pending.length));
+    if (pending.length === 1 || interval < holdMs) {
+      holdMs = Math.min(holdMs, interval);
+      scheduleNext();
+    }
   }
 
-  return { receive, dispose: () => clearTimeout(timer) };
+  function dispose() {
+    if (frame != null) cancelAnimationFrame(frame);
+    clearTimeout(advanceTimer);
+    clearTimeout(stopTimer);
+    pending.length = 0;
+  }
+
+  return { receive, dispose };
 }

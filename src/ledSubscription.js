@@ -33,9 +33,15 @@ export function subscribeToLed(config, getAccessToken, onCommand, { onReady, onC
     connectedBefore = true;
     return token;
   }
-  const client = new Centrifuge(config.wsUrl, getAccessToken ? { getToken } : {});
+  const client = new Centrifuge(config.wsUrl, {
+    ...(getAccessToken && { getToken }),
+    minReconnectDelay: 100,
+    maxReconnectDelay: 3000,
+  });
 
   let subscription;
+  let since;
+  let requestRecovery = true;
   function clearSubscription() {
     if (!subscription) return;
     subscription.removeAllListeners();
@@ -46,28 +52,46 @@ export function subscribeToLed(config, getAccessToken, onCommand, { onReady, onC
     clearSubscription();
     onConnecting?.();
   });
-  // Send LED subscribe separately after the connection acknowledgement.
-  client.on('connected', () => {
+  // Subscribe after the connection acknowledgement. A new subscription needs
+  // the previous one's position to recover publications from the outage.
+  function subscribe() {
     if (disposed) return;
-    const sub = client.newSubscription(config.channel);
+    const sub = client.newSubscription(config.channel, {
+      recoverable: requestRecovery,
+      since,
+      minResubscribeDelay: 100,
+      maxResubscribeDelay: 3000,
+    });
     subscription = sub;
-    sub.on('publication', ({ data }) => {
+    sub.on('publication', ({ data, offset }) => {
       if (sub !== subscription || sub.state !== SubscriptionState.Subscribed) return;
+      if (since && offset != null) since.offset = offset;
       const command = getLedCommand(data, config);
       if (command) onCommand(command);
     });
     sub.on('error', () => console.error('Lỗi đăng ký kênh LED.'));
     sub.on('subscribing', () => onConnecting?.());
-    sub.on('subscribed', () => {
+    sub.on('subscribed', ({ recoverable, streamPosition, wasRecovering, recovered }) => {
+      since = recoverable ? streamPosition : undefined;
+      if (wasRecovering && !recovered) console.warn('[Centrifugo] LED history unavailable:', config.channel);
       console.info('[Centrifugo] Subscribed:', config.channel);
       onReady?.();
     });
-    sub.on('unsubscribed', () => {
+    sub.on('unsubscribed', ({ code }) => {
+      // Some namespaces allow live delivery only, or reject an expired position.
+      if ((code === 103 && requestRecovery) || (code === 112 && since)) {
+        if (code === 103) requestRecovery = false;
+        since = undefined;
+        clearSubscription();
+        subscribe();
+        return;
+      }
       console.error('Đã ngừng nhận sự kiện LED.');
       onDenied?.();
     });
     sub.subscribe();
-  });
+  }
+  client.on('connected', subscribe);
   client.on('error', () => console.error('Lỗi kết nối Centrifugo.'));
   client.on('disconnected', () => {
     clearSubscription();

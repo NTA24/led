@@ -51,7 +51,7 @@ test('another origin cannot open the display socket', async t => {
   assert.match(error.message, /403/);
 });
 
-test('displays automatically subscribe without a login on anonymous Centrifugo servers', { timeout: 5000 }, async t => {
+async function anonymousFeed(t) {
   const upstream = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   await once(upstream, 'listening');
   t.after(() => {
@@ -67,15 +67,23 @@ test('displays automatically subscribe without a login on anonymous Centrifugo s
       if (command.subscribe) socket.send(JSON.stringify({ id: command.id, subscribe: {} }));
     });
   });
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }));
-  const { open } = await endpoint(t, createLedFeed({
+  const subscribe = createLedFeed({
     VITE_CENTRIFUGO_WS_URL: 'ws://127.0.0.1:' + upstream.address().port,
     VITE_BUILDING_ID: 'a',
-  }));
+  });
+  return { subscribe, upstream, calls };
+}
+
+test('displays automatically subscribe without a login on anonymous Centrifugo servers', { timeout: 5000 }, async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }));
+  const { subscribe, calls } = await anonymousFeed(t);
+  const { open } = await endpoint(t, subscribe);
   const first = open();
   const read = async socket => JSON.parse((await once(socket, 'message'))[0].toString());
-  assert.equal((await read(first)).state, 'connecting');
-  const status = { type: 'subscription', state: 'ready', channel: 'led:building-a' };
+  const initial = await read(first);
+  assert.equal(initial.state, 'connecting');
+  assert.ok(initial.cursor);
+  const status = { type: 'subscription', state: 'ready', channel: 'led:building-a', cursor: initial.cursor };
   assert.deepEqual(await read(first), status);
   assert.deepEqual(await read(open()), status);
   assert.equal(calls.length, 2);
@@ -83,6 +91,44 @@ test('displays automatically subscribe without a login on anonymous Centrifugo s
   assert.equal(calls[1].subscribe.channel, status.channel);
   assert.equal('token' in calls[1].subscribe, false);
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('a returning display resumes only unexpired receipts, even when event IDs repeat', { timeout: 5000 }, async t => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const { subscribe, upstream, calls } = await anonymousFeed(t);
+  const ready = Promise.withResolvers();
+  const leave = subscribe(message => {
+    if (message.state === 'ready') ready.resolve(message.cursor);
+  });
+  const before = await ready.promise;
+  const [socket] = upstream.clients;
+  const display = { type: 'led_display.v1', event_id: 'a', display_seconds: 5, display_message: 'Welcome' };
+  async function publish(data) {
+    socket.send(JSON.stringify({ push: { channel: 'led:building-a', pub: { data } } }));
+    socket.ping();
+    await once(socket, 'pong');
+  }
+  leave();
+  await publish({ ...display, display_seconds: 1, display_message: 'Expired' });
+  t.mock.timers.tick(1000);
+  await publish(display);
+  await publish(display);
+
+  const replay = [];
+  const leaveAgain = subscribe(message => replay.push(message), before);
+  assert.equal(replay.length, 3);
+  assert.equal(replay[0].state, 'ready');
+  assert.deepEqual(replay.slice(1).map(({ cursor, ...command }) => command), [display, display]);
+  assert.notEqual(replay[1].cursor, replay[2].cursor);
+  leaveAgain();
+  for (const since of [replay[2].cursor, undefined, 'unknown']) {
+    const received = [];
+    const stop = subscribe(message => received.push(message), since);
+    assert.equal(received.length, 1);
+    assert.equal(received[0].cursor, replay[2].cursor);
+    stop();
+  }
+  assert.equal(calls.length, 2);
 });
 
 test('incomplete server credentials never prompt the viewer or downgrade to anonymous', () => {

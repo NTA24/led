@@ -50,11 +50,66 @@ test('missing and null IDs are never replaced with another ID', () => {
 });
 
 function screen(t) {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const commands = [];
   const receiver = createLedReceiver(command => commands.push(command));
   return { ...receiver, commands, tick: ms => t.mock.timers.tick(ms) };
 }
+
+test('distinct events in a burst get separate display time and only the last timeout stops the screen', t => {
+  const { receive, commands, tick, dispose } = screen(t);
+  const first = { ...display, display_seconds: 1 };
+  const second = { ...first, event_id: 'second' };
+  const third = { ...first, event_id: null };
+  receive(first);
+  receive(second);
+  receive(third);
+  assert.deepEqual(commands, [first]);
+  tick(400);
+  assert.deepEqual(commands, [first, second]);
+  tick(400);
+  assert.deepEqual(commands, [first, second, third]);
+  tick(999);
+  assert.deepEqual(commands, [first, second, third]);
+  tick(1);
+  assert.deepEqual(commands.at(-1), { type: 'stop' });
+  receive(first);
+  receive(second);
+  dispose();
+  tick(2000);
+  assert.equal(commands.length, 5);
+});
+
+test('larger bursts speed up without dropping receipts or blocking the next live event', t => {
+  const { receive, commands, tick } = screen(t);
+  const events = Array.from({ length: 12 }, (_, event_id) => ({ ...display, event_id }));
+  events.forEach(receive);
+  for (let i = 0; i < 100; i++) tick(10);
+  assert.deepEqual(commands, events);
+  tick(500);
+  receive(display);
+  assert.deepEqual(commands.at(-1), display);
+});
+
+test('a slow first paint cannot let the next event hide the first one', t => {
+  const { receive, commands, tick, dispose } = screen(t);
+  globalThis.requestAnimationFrame = callback => setTimeout(callback, 500);
+  globalThis.cancelAnimationFrame = clearTimeout;
+  t.after(() => {
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
+  });
+  const next = { ...display, event_id: 'next' };
+  receive(display);
+  receive(next);
+  tick(500);
+  assert.deepEqual(commands, [display]);
+  tick(400);
+  assert.deepEqual(commands, [display, next]);
+  dispose();
+  tick(30000);
+  assert.equal(commands.length, 2);
+});
 
 test('camera VIP greetings use the building channel when scope IDs are absent', t => {
   const { receive, commands, tick } = screen(t);

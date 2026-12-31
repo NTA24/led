@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { connectLed } from '../ledConnection.js';
 import { createLedReceiver } from '../ledDisplay.js';
 
@@ -6,7 +7,7 @@ export default function useLedCentrifugo(dispatch) {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const receiver = createLedReceiver(dispatch);
+    const receiver = createLedReceiver(command => flushSync(() => dispatch(command)));
     const disconnect = connectLed(receiver.receive, (state, channel) => {
       if (state === 'denied') {
         disconnect();

@@ -1,3 +1,6 @@
+export const ledHeartbeatMs = 4000;
+export const ledTimeoutMs = 3 * ledHeartbeatMs;
+
 export function ledConfig(env) {
   const buildingId = env.VITE_BUILDING_ID || '01a0d469-7e87-7d13-88ab-e76e0f890e34';
   const projectId = env.VITE_PROJECT_ID || '01a0d2c7-e807-78ed-a172-4ff13b231120';
