@@ -2,18 +2,37 @@
 export function connectLed(receive, onState) {
   let transport;
   let timer;
-  let closed = false;
 
-  function message({ data }) {
-    if (closed) return;
-    if (!data.startsWith('{')) return;
+  function disconnect() {
+    clearTimeout(timer);
+    const previous = transport;
+    transport = undefined;
+    previous?.close();
+  }
+
+  // Both endpoints send a heartbeat every 15s. A stalled connection may
+  // never fire close or error, even though no more messages can arrive.
+  function watchConnection() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      console.warn('[LED] Connection timed out. Reconnecting.');
+      disconnect();
+      connect();
+    }, 35000);
+  }
+
+  function message({ data, currentTarget, type }) {
+    if (currentTarget !== transport || typeof data !== 'string') return;
     let event;
     try {
       event = JSON.parse(data);
     } catch {
       return;
     }
-    if (event.type === 'subscription') onState(event.state, event.channel);
+    if (!event || typeof event !== 'object') return;
+    watchConnection();
+    if (event.type === 'heartbeat') return;
+    if (type === 'subscription' || event.type === 'subscription') onState(event.state, event.channel);
     else receive(event);
   }
 
@@ -21,21 +40,19 @@ export function connectLed(receive, onState) {
     console.warn('[LED] WebSocket unavailable. Using /api/led.');
     const stream = new EventSource('/api/led');
     transport = stream;
-    stream.addEventListener('subscription', ({ data }) => {
-      const { state, channel } = JSON.parse(data);
-      if (!closed) onState(state, channel);
-    });
+    watchConnection();
+    stream.addEventListener('subscription', message);
     stream.onmessage = message;
     stream.onerror = () => {
       // EventSource retries network errors itself but closes after HTTP errors.
-      if (!closed && stream.readyState === EventSource.CLOSED) {
+      if (stream === transport && stream.readyState === EventSource.CLOSED) {
+        disconnect();
         timer = setTimeout(connect, 2000);
       }
     };
   }
 
   function connect() {
-    if (closed) return;
     const url = new URL('/api/websocket', location.href);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     let socket;
@@ -47,18 +64,16 @@ export function connectLed(receive, onState) {
     transport = socket;
     let started = false;
     timer = setTimeout(() => {
-      socket.onclose = socket.onmessage = null;
-      socket.close();
+      disconnect();
       fallback();
     }, 10000);
     socket.onmessage = (event) => {
-      clearTimeout(timer);
       started = true;
       message(event);
     };
     socket.onclose = () => {
-      clearTimeout(timer);
-      if (closed) return;
+      if (socket !== transport) return;
+      disconnect();
       if (!started) return fallback();
       // Vercel periodically ends long-lived function invocations.
       timer = setTimeout(connect, 1000);
@@ -66,9 +81,5 @@ export function connectLed(receive, onState) {
   }
 
   connect();
-  return () => {
-    closed = true;
-    clearTimeout(timer);
-    transport.close();
-  };
+  return disconnect;
 }

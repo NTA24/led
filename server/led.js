@@ -59,7 +59,7 @@ export function createLedStream(env, subscribe = createLedFeed(env)) {
       'Cache-Control': 'no-store, no-transform',
       'X-Accel-Buffering': 'no',
     });
-    const heartbeat = setInterval(() => response.write(': keepalive\n\n'), 15000);
+    const heartbeat = setInterval(() => response.write('data: {"type":"heartbeat"}\n\n'), 15000);
     const unsubscribe = subscribe((message) => {
       if (message.type === 'subscription') {
         const { state, channel } = message;

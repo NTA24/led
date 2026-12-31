@@ -26,7 +26,9 @@ export function attachLedWebSocket(server, subscribe) {
         if (!alive) return client.terminate();
         alive = false;
         client.ping();
-      }, 20000);
+        // The browser handles ping/pong internally, outside the page's JS.
+        client.send('{"type":"heartbeat"}');
+      }, 15000);
       client.once('close', () => {
         clearInterval(heartbeat);
         unsubscribe();
